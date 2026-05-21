@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+dist/
+build/
+*.egg-info/
+traces/
+.env
+.env.*
+!.env.example
+config/providers.local.json
+PUBLISHING.local.md
