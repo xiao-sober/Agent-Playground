@@ -13,6 +13,7 @@ class ToolResult:
     elapsed_seconds: float = 0.0
     error: str | None = None
     artifacts: list[str] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 class Tool(Protocol):

@@ -93,6 +93,7 @@ class TraceRecorder:
                 elapsed_seconds=result.elapsed_seconds,
                 error=result.error,
                 artifacts=result.artifacts,
+                metadata=result.metadata,
             )
         )
 

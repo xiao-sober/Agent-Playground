@@ -65,6 +65,7 @@ class ToolCallTrace:
     elapsed_seconds: float
     error: str | None
     artifacts: list[str] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -77,6 +78,7 @@ class ToolCallTrace:
             "elapsed_seconds": self.elapsed_seconds,
             "error": self.error,
             "artifacts": self.artifacts,
+            "metadata": self.metadata,
         }
 
 

@@ -7,7 +7,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from agent_playground.sandbox.base import SandboxResult
+from agent_playground.sandbox.base import LOCAL_EXPERIMENTATION_NOTE, SandboxResult
 
 
 class SubprocessSandbox:
@@ -42,11 +42,24 @@ class SubprocessSandbox:
         self.workspace.mkdir(parents=True, exist_ok=True)
         return self._run_in_workspace(code, self.workspace)
 
+    def describe(self) -> dict[str, object]:
+        return {
+            "backend": "subprocess",
+            "isolation": "separate Python process with a guarded workspace",
+            "workspace": "configured" if self.workspace is not None else "temporary",
+            "timeout_seconds": self.timeout_seconds,
+            "network_disabled": self.network_disabled,
+            "environment": "minimal",
+            "write_boundary": "common Python writes outside workspace are blocked",
+            "note": LOCAL_EXPERIMENTATION_NOTE,
+        }
+
     def _run_in_workspace(self, code: str, workspace: Path) -> SandboxResult:
         script_path = workspace / "main.py"
         runner_path = workspace / "_runner.py"
         script_path.write_text(code, encoding="utf-8")
         runner_path.write_text(_RUNNER_CODE, encoding="utf-8")
+        metadata = self.describe()
 
         command = [self.python_executable, "-I", str(runner_path), str(script_path)]
         start = time.monotonic()
@@ -70,6 +83,7 @@ class SubprocessSandbox:
                 elapsed_seconds=elapsed,
                 error=None,
                 artifacts=self._collect_artifacts(workspace, {script_path, runner_path}),
+                metadata=metadata,
             )
         except subprocess.TimeoutExpired as exc:
             elapsed = time.monotonic() - start
@@ -80,6 +94,7 @@ class SubprocessSandbox:
                 elapsed_seconds=elapsed,
                 error=f"Python execution timed out after {self.timeout_seconds} seconds.",
                 artifacts=self._collect_artifacts(workspace, {script_path, runner_path}),
+                metadata=metadata,
             )
 
     @staticmethod

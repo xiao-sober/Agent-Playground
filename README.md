@@ -27,23 +27,104 @@ Agent Playground is built for two vertical slices:
 It is not a RAG system, long-term memory layer, arbitrary agent graph runtime,
 workflow DSL, plugin marketplace, hosted service, or web dashboard.
 
+## Architecture
+
+```mermaid
+flowchart TD
+    U["User / examples / CLI"] --> A["Agent.run(task)"]
+
+    A --> MA["ModelAdapter"]
+    FM["FakeModelAdapter"] -. tests .-> MA
+    OA["OpenAI-compatible adapter"] -. real model .-> MA
+
+    A --> PT["PythonTool"]
+    PT --> SB["Sandbox"]
+    SB --> SS["SubprocessSandbox"]
+    SB --> DS["DockerSandbox"]
+    PT --> OUT["ToolResult<br/>stdout / stderr / exit code / artifacts"]
+
+    A --> TR["TraceRecorder"]
+    MA --> TR
+    OUT --> TR
+    TR --> TJ["Trace JSON"]
+    TR --> TV["Timeline / events view"]
+
+    RT["ReviewTeam<br/>Generate -> Review -> Refine"] --> G["generator Agent"]
+    RT --> R["reviewer Agent<br/>JSON decision"]
+    RT --> RF["refiner Agent"]
+    G --> TR
+    R --> TR
+    RF --> TR
+```
+
+`ReviewTeam` is a fixed collaboration pattern over normal `Agent` instances.
+It uses one shared trace so model calls, reviewer decisions, tool execution,
+and sandbox policy metadata can be inspected together.
+
 ## Installation
 
 The package name is `agent-playground`; the Python import name is
-`agent_playground`.
+`agent_playground`. The package is published on PyPI:
+[agent-playground](https://pypi.org/project/agent-playground/).
 
-For development inside this repository, use either `uv` or `pip`.
+### Use As A Package
 
-With `uv`:
+Use this when you want Agent Playground as a dependency in another Python
+project.
+
+If you cloned this repository to develop Agent Playground itself, skip this
+section and use [Develop This Repository](#develop-this-repository).
+
+```bash
+# uv
+uv add agent-playground
+
+# pip
+python -m pip install agent-playground
+```
+
+Check the installed package:
+
+```bash
+python -c "import agent_playground; print(agent_playground.__version__)"
+```
+
+If your package mirror has not synchronized the latest release yet, use the
+official PyPI index:
+
+```bash
+# uv
+uv add --index-url https://pypi.org/simple agent-playground
+
+# pip
+python -m pip install --index-url https://pypi.org/simple agent-playground
+```
+
+### Develop This Repository
+
+Use this when you cloned the GitHub repository and want to modify the framework,
+examples, tests, or documentation.
+
+You do not need to install the PyPI package in this case. The commands below use
+the local source checkout.
+
+```bash
+git clone https://github.com/xiao-sober/Agent-Playground.git
+cd Agent-Playground
+```
+
+With `uv` from the source checkout:
 
 ```bash
 uv sync --extra dev
 uv run pytest -q
 uv run python examples/01_single_agent_python.py
 uv run python examples/03_generate_review_refine.py
+uv run python examples/06_docker_sandbox.py
+uv run python examples/07_trace_readability.py
 ```
 
-With `pip`:
+With `pip` from the source checkout:
 
 ```powershell
 python -m venv .venv
@@ -52,10 +133,14 @@ python -m pip install -e ".[dev]"
 python -m pytest -q
 python examples/01_single_agent_python.py
 python examples/03_generate_review_refine.py
+python examples/06_docker_sandbox.py
+python examples/07_trace_readability.py
 ```
 
-Before a PyPI release exists, another local project can install this package
-from the checkout path:
+### Use Local Changes From Another Project
+
+Use this only when a different local project should test unpublished changes
+from this checkout before you publish a new version.
 
 ```bash
 # uv
@@ -63,16 +148,6 @@ uv add --editable G:\Agent-Playground
 
 # pip
 python -m pip install -e G:\Agent-Playground
-```
-
-After a PyPI release exists:
-
-```bash
-# uv
-uv add agent-playground
-
-# pip
-python -m pip install agent-playground
 ```
 
 ## Minimal Single Agent
@@ -169,17 +244,26 @@ Or call a configured model from the CLI:
 
 ```bash
 agent-playground run --provider bailian --model-alias single_agent "Write Python code that prints 1 + 1."
+agent-playground run --provider bailian --model-alias single_agent --sandbox docker "Write Python code that prints 1 + 1."
 ```
 
 ## Trace
 
 Every run produces a structured `Trace`. It records model calls, tool calls,
 stdout, stderr, exit codes, errors, artifacts, timeline events, team rounds,
-agent roles, and reviewer decisions.
+agent roles, reviewer decisions, and non-secret sandbox policy metadata.
 
 ```python
 run.trace.print_timeline()
 run.trace.export_json("trace.json")
+```
+
+Static HTML viewer:
+
+```python
+from agent_playground import export_trace_html
+
+export_trace_html(run.trace, "trace.html")
 ```
 
 CLI trace views:
@@ -188,19 +272,38 @@ CLI trace views:
 agent-playground trace traces/example.json
 agent-playground trace traces/example.json --timeline
 agent-playground trace traces/example.json --events
+agent-playground trace traces/example.json --html trace.html
 ```
+
+For a trace-focused example:
+
+```bash
+python examples/07_trace_readability.py
+```
+
+The HTML viewer is a single local file with inline CSS. It does not start a
+server and does not require a JavaScript framework.
 
 ## Sandbox
 
 `SubprocessSandbox` runs generated Python in a separate process with an isolated
 workspace, timeout, minimal environment, stdout/stderr capture, exit code
-capture, and common write guards.
+capture, and common write guards. Its policy metadata is recorded into trace
+tool calls so the execution boundary is visible during debugging.
 
 It is isolated for local experimentation, not a production-grade security
 sandbox.
 
 `DockerSandbox` is available for local Docker-based experiments when Docker is
-installed.
+installed. It runs Python in `python:3.11-slim` by default, disables container
+network access, applies memory/CPU/pids limits, and uses a read-only container
+root filesystem with `/workspace` mounted for the task.
+
+```python
+from agent_playground import DockerSandbox, PythonTool
+
+tool = PythonTool(DockerSandbox(timeout_seconds=5))
+```
 
 ## Build Checks
 

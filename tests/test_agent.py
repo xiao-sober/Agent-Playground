@@ -24,6 +24,7 @@ print("hello from agent")
     assert run.trace.model.response_text.startswith("Here is the code")
     assert run.trace.tool_calls[0].tool_name == "python"
     assert run.trace.tool_calls[0].exit_code == 0
+    assert run.trace.tool_calls[0].metadata["backend"] == "subprocess"
     assert model.requests[0]["task"] == "Say hello with Python."
 
 
